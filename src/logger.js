@@ -99,6 +99,13 @@ function beginEntry(label = 'Poll') {
   scheduleFlush();
 }
 
+/** Attach structured results (e.g. { found, count }) to the current entry. */
+function setEntryResult(patch) {
+  if (!current) newEntry('Startup');
+  Object.assign(current, patch);
+  scheduleFlush();
+}
+
 /** Merge fields into status.json. */
 function setStatus(patch) {
   Object.assign(status, patch);
@@ -163,6 +170,8 @@ function install() {
     pollIntervalSeconds: config.tracking.pollIntervalSeconds,
     notificationsSent: 0,
   };
+  // Keep history across restarts
+  entries = readEntries().slice(-MAX_ENTRIES);
   newEntry('Startup');
   writeStatus();
   flushNow();
@@ -190,6 +199,7 @@ function install() {
 module.exports = {
   install,
   beginEntry,
+  setEntryResult,
   setStatus,
   readStatus,
   readEntries,

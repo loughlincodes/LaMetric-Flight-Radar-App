@@ -25,7 +25,7 @@ module.exports = {
 
   // Rolling log: how many entries (poll cycles) to keep
   logging: {
-    maxEntries: parseInt(process.env.LOG_MAX_ENTRIES) || 10,
+    maxEntries: parseInt(process.env.LOG_MAX_ENTRIES) || 250,
   },
 
   // Local status dashboard

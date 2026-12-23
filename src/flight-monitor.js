@@ -58,6 +58,7 @@ class FlightMonitor {
     logger.beginEntry('Poll');
     let summary = 'OK';
     let sent = 0;
+    let found = 0;
 
     try {
       // Get aircraft in the bounding box
@@ -78,6 +79,7 @@ class FlightMonitor {
         return;
       }
 
+      found = nearby.length;
       summary = `${nearby.length} aircraft within radius`;
 
       console.log(`✈️  ${nearby.length} aircraft within ${radiusMiles} miles:`);
@@ -131,6 +133,7 @@ class FlightMonitor {
       summary = `Error: ${error.message}`;
     } finally {
       if (sent > 0) summary += `, ${sent} notified`;
+      logger.setEntryResult({ found, notified: sent });
       logger.setStatus({ lastPollAt: new Date().toISOString(), lastPollSummary: summary });
     }
   }

@@ -4,18 +4,26 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Flight Tracker</title>
+<script>
+  // Apply saved theme before first paint (default: dark)
+  document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark';
+</script>
 <style>
+  /* Dark is the default; light is applied with data-theme="light" */
   :root {
-    --bg: #f6f7f9; --card: #ffffff; --text: #1b1f24; --muted: #667085; --border: #e3e6eb;
-    --ok: #1a7f37; --okbg: #dcf5e3; --bad: #b42318; --badbg: #fde4e1; --warn: #9a6700; --warnbg: #fff1c2;
+    color-scheme: dark;
+    --bg: #14161a; --card: #1d2026; --text: #e8eaed; --muted: #9aa3b2; --border: #2c313a;
+    --ok: #5fd37b; --okbg: #17331f; --bad: #ff8a80; --badbg: #3a1c19; --warn: #f2c55c; --warnbg: #3a3014;
     --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
   }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #14161a; --card: #1d2026; --text: #e8eaed; --muted: #9aa3b2; --border: #2c313a;
-      --ok: #5fd37b; --okbg: #17331f; --bad: #ff8a80; --badbg: #3a1c19; --warn: #f2c55c; --warnbg: #3a3014;
-    }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f6f7f9; --card: #ffffff; --text: #1b1f24; --muted: #667085; --border: #e3e6eb;
+    --ok: #1a7f37; --okbg: #dcf5e3; --bad: #b42318; --badbg: #fde4e1; --warn: #9a6700; --warnbg: #fff1c2;
   }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  header h1 { margin: 0; }
+  #theme { width: 36px; height: 36px; padding: 0; font-size: 18px; line-height: 1; border-radius: 50%; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
   main { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
@@ -36,17 +44,29 @@
   dd { margin: 0; }
   h2 { font-size: 15px; margin: 0 0 4px; }
   .sub { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
-  .entry { border-top: 1px solid var(--border); padding: 10px 0; }
-  .entry:first-of-type { border-top: 0; }
-  .entry .time { font-weight: 600; }
-  .entry .label { color: var(--muted); margin-left: 6px; }
-  .entry pre { margin: 6px 0 0; font: 13px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
+  details.entry { border-top: 1px solid var(--border); }
+  details.entry:first-of-type { border-top: 0; }
+  details.entry > summary { display: flex; align-items: center; gap: 10px; padding: 8px 4px; cursor: pointer; list-style: none; border-radius: 6px; }
+  details.entry > summary::-webkit-details-marker { display: none; }
+  details.entry > summary:hover { background: var(--bg); }
+  details.entry > summary::after { content: "▸"; margin-left: auto; color: var(--muted); font-size: 12px; transition: transform .1s; }
+  details.entry[open] > summary::after { transform: rotate(90deg); }
+  .entry .time { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .entry .label { color: var(--muted); font-size: 13px; }
+  .icon { width: 20px; text-align: center; font-weight: 700; font-size: 16px; }
+  .icon.yes { color: var(--ok); }
+  .icon.no { color: var(--bad); }
+  .icon.none { color: var(--muted); }
+  .entry pre { margin: 0 0 10px 34px; padding: 10px 12px; background: var(--bg); border-radius: 6px; font: 13px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
   .msg { color: var(--muted); font-size: 13px; min-height: 20px; margin-top: 8px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>✈️ Flight Tracker</h1>
+  <header>
+    <h1>✈️ Flight Tracker</h1>
+    <button id="theme" type="button"></button>
+  </header>
 
   <div class="card">
     <div class="top">
@@ -136,19 +156,50 @@
       box.append(p);
     }
     for (const e of entries) {
-      const div = document.createElement('div');
-      div.className = 'entry';
+      const key = e.time + '|' + e.label;
+      const det = document.createElement('details');
+      det.className = 'entry';
+      det.dataset.key = key;
+      if (openKeys.has(key)) det.open = true;
+      det.addEventListener('toggle', () => {
+        if (det.open) openKeys.add(key); else openKeys.delete(key);
+      });
+
+      const sum = document.createElement('summary');
+      const state = entryState(e);
+      const icon = document.createElement('span');
+      icon.className = 'icon ' + state;
+      icon.textContent = state === 'yes' ? '✓' : state === 'no' ? '✕' : '•';
+      icon.setAttribute('role', 'img');
+      icon.setAttribute('aria-label',
+        state === 'yes' ? 'Aircraft found' : state === 'no' ? 'No aircraft found' : 'Startup');
       const t = document.createElement('span');
       t.className = 'time';
       t.textContent = fmt(e.time);
-      const l = document.createElement('span');
-      l.className = 'label';
-      l.textContent = e.label;
+      sum.append(icon, t);
+      if (state === 'none') {
+        const l = document.createElement('span');
+        l.className = 'label';
+        l.textContent = e.label;
+        sum.append(l);
+      }
+
       const pre = document.createElement('pre');
       pre.textContent = e.lines.join('\n');
-      div.append(t, l, pre);
-      box.append(div);
+      det.append(sum, pre);
+      box.append(det);
     }
+  }
+
+  // Which log entries the user has expanded (kept across the 5s refresh)
+  const openKeys = new Set();
+
+  // 'yes' = aircraft found, 'no' = none found, 'none' = not a poll (e.g. startup)
+  function entryState(e) {
+    if (e.label !== 'Poll') return 'none';
+    if (typeof e.found === 'number') return e.found > 0 ? 'yes' : 'no';
+    // Older entries (before results were stored): infer from the log text
+    return e.lines.some((l) => /aircraft within \d+(\.\d+)? miles:/.test(l)) ? 'yes' : 'no';
   }
 
   async function refresh() {
@@ -178,6 +229,21 @@
       setTimeout(refresh, 2500);
     });
   });
+
+  // Theme toggle: sun shown in dark mode (click for light), moon in light mode
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('theme', theme);
+    const btn = $('theme');
+    btn.textContent = theme === 'dark' ? '☀️' : '🌙';
+    const next = theme === 'dark' ? 'light' : 'dark';
+    btn.title = 'Switch to ' + next + ' mode';
+    btn.setAttribute('aria-label', 'Switch to ' + next + ' mode');
+  }
+  $('theme').addEventListener('click', () => {
+    applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  });
+  applyTheme(document.documentElement.dataset.theme);
 
   refresh();
   setInterval(refresh, 5000);
