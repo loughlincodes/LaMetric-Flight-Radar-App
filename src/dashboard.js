@@ -96,6 +96,65 @@ app.post('/api/control/:action', (req, res) => {
   }
 });
 
+// ---- Test buttons -------------------------------------------------------
+// Each runs one of the existing test scripts and returns its output.
+const TESTS = {
+  push: ['test-push.js'],                      // npm run test-push
+  flight: ['test-push.js', '--flight-data'],   // npm run test-flight
+  opensky: ['test-opensky.js'],                // npm run test-opensky
+};
+const TEST_TIMEOUT_MS = 30000;
+const MAX_OUTPUT = 20000;
+const runningTests = new Set();
+
+// Scripts may print secrets (test-push prints part of the API key): mask them.
+function redact(text) {
+  const secrets = [config.lametric.apiKey, config.opensky.clientSecret]
+    .filter((s) => s && s.length >= 8);
+  for (const s of secrets) {
+    text = text.split(s).join('••••');
+    text = text.split(s.substring(0, 20)).join('••••');
+  }
+  return text;
+}
+
+app.post('/api/test/:name', (req, res) => {
+  if (req.headers['x-dashboard'] !== '1') {
+    return res.status(403).json({ ok: false, error: 'Forbidden' });
+  }
+  const args = TESTS[req.params.name];
+  if (!args) return res.status(404).json({ ok: false, error: 'Unknown test' });
+  if (runningTests.has(req.params.name)) {
+    return res.status(409).json({ ok: false, error: 'That test is already running' });
+  }
+
+  runningTests.add(req.params.name);
+  let output = '';
+  let timedOut = false;
+  const child = spawn(process.execPath, args.map((a, i) => (i === 0 ? path.join(__dirname, a) : a)), {
+    cwd: path.resolve(__dirname, '..'),
+    windowsHide: true,
+  });
+  const append = (d) => { if (output.length < MAX_OUTPUT) output += d.toString('utf8'); };
+  child.stdout.on('data', append);
+  child.stderr.on('data', append);
+  const timer = setTimeout(() => { timedOut = true; child.kill(); }, TEST_TIMEOUT_MS);
+
+  child.on('close', (code) => {
+    clearTimeout(timer);
+    runningTests.delete(req.params.name);
+    if (timedOut) output += '\n⏱️ Timed out after 30s';
+    // The scripts often exit 0 even on failure, so also treat a ❌ line as failure
+    const ok = code === 0 && !timedOut && !output.includes('❌');
+    res.json({ ok, exitCode: code, output: redact(output) });
+  });
+  child.on('error', (err) => {
+    clearTimeout(timer);
+    runningTests.delete(req.params.name);
+    res.status(500).json({ ok: false, error: err.message });
+  });
+});
+
 const server = app.listen(PORT, HOST, () => {
   console.log(`Dashboard running at http://localhost:${PORT}`);
 });
