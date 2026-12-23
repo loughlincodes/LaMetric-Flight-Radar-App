@@ -6,6 +6,10 @@ module.exports = {
   lametric: {
     deviceIp: process.env.LAMETRIC_DEVICE_IP || '192.168.178.157',
     apiKey: process.env.LAMETRIC_API_KEY,
+    // info = hidden while the clock's screensaver is active; warning/critical show through it
+    priority: ['info', 'warning', 'critical'].includes(process.env.LAMETRIC_PRIORITY)
+      ? process.env.LAMETRIC_PRIORITY
+      : 'warning',
   },
 
   // Home location for flight tracking
