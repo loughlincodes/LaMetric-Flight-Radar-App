@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flight Tracker</title>
+<script>
+  // Apply saved theme before first paint (default: dark)
+  document.documentElement.dataset.theme = localStorage.getItem('theme') || 'dark';
+</script>
+<style>
+  /* Dark is the default; light is applied with data-theme="light" */
+  :root {
+    color-scheme: dark;
+    --bg: #14161a; --card: #1d2026; --text: #e8eaed; --muted: #9aa3b2; --border: #2c313a;
+    --ok: #5fd37b; --okbg: #17331f; --bad: #ff8a80; --badbg: #3a1c19; --warn: #f2c55c; --warnbg: #3a3014;
+    --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f6f7f9; --card: #ffffff; --text: #1b1f24; --muted: #667085; --border: #e3e6eb;
+    --ok: #1a7f37; --okbg: #dcf5e3; --bad: #b42318; --badbg: #fde4e1; --warn: #9a6700; --warnbg: #fff1c2;
+  }
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  header h1 { margin: 0; }
+  /* Sun/moon slider pill */
+  #theme { position: relative; width: 60px; height: 30px; padding: 0; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); cursor: pointer; }
+  #theme:focus-visible { outline: 2px solid var(--muted); outline-offset: 2px; }
+  #theme .track-icon { position: absolute; top: 6px; width: 16px; height: 16px; color: var(--muted); opacity: .7; }
+  #theme .track-icon.sun { left: 7px; }
+  #theme .track-icon.moon { right: 7px; }
+  #theme .thumb { position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: var(--text); color: var(--bg); display: grid; place-items: center;
+    transition: transform .4s cubic-bezier(.34, 1.56, .64, 1), background-color .3s, color .3s; }
+  #theme[aria-checked="true"] .thumb { transform: translateX(30px); }
+  #theme:active .thumb { width: 26px; } /* little squish while pressed */
+  #theme[aria-checked="true"]:active .thumb { transform: translateX(26px); }
+  /* Both icons live on the thumb; they cross-fade and spin as it slides */
+  #theme .thumb svg { width: 14px; height: 14px; grid-area: 1 / 1; transition: opacity .3s, transform .4s cubic-bezier(.34, 1.56, .64, 1); }
+  :root[data-theme="dark"] .thumb .sun { opacity: 0; transform: rotate(-90deg) scale(.4); }
+  :root[data-theme="light"] .thumb .moon { opacity: 0; transform: rotate(90deg) scale(.4); }
+  /* Smooth colour change across the page when switching theme */
+  body, .card, button, pre, .pill, details.entry > summary, #theme { transition: background-color .3s, color .3s, border-color .3s; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; font-weight: 600; }
+  .pill::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+  .pill.ok { color: var(--ok); background: var(--okbg); }
+  .pill.bad { color: var(--bad); background: var(--badbg); }
+  .pill.warn { color: var(--warn); background: var(--warnbg); }
+  .buttons { display: flex; gap: 8px; }
+  button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button:disabled { opacity: .45; cursor: default; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 16px 0 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+  details.entry { border-top: 1px solid var(--border); }
+  details.entry:first-of-type { border-top: 0; }
+  details.entry > summary { display: flex; align-items: center; gap: 10px; padding: 8px 4px; cursor: pointer; list-style: none; border-radius: 6px; }
+  details.entry > summary::-webkit-details-marker { display: none; }
+  details.entry > summary:hover { background: var(--bg); }
+  details.entry > summary::after { content: "▸"; margin-left: auto; color: var(--muted); font-size: 12px; transition: transform .1s; }
+  details.entry[open] > summary::after { transform: rotate(90deg); }
+  .entry .time { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .entry .label { color: var(--muted); font-size: 13px; }
+  .icon { flex: none; width: 22px; height: 22px; display: grid; place-items: center; }
+  .icon svg { width: 20px; height: 20px; }
+  .icon.yes { color: var(--ok); }
+  .icon.none { color: var(--muted); }
+  .entry pre { margin: 0 0 10px 34px; padding: 10px 12px; background: var(--bg); border-radius: 6px; font: 13px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
+  .test-status { margin-top: 12px; font-weight: 600; min-height: 22px; }
+  .test-status.ok { color: var(--ok); }
+  .test-status.bad { color: var(--bad); }
+  .test-status.run { color: var(--muted); font-weight: 400; }
+  .test-output { margin: 8px 0 0; padding: 10px 12px; background: var(--bg); border-radius: 6px; font: 13px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; max-height: 320px; overflow: auto; }
+  .msg { color: var(--muted); font-size: 13px; min-height: 20px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>✈️ Flight Tracker</h1>
+    <button id="theme" type="button" role="switch" aria-checked="true">
+      <svg class="track-icon sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="track-icon moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      <span class="thumb">
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+        <svg class="moon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+      </span>
+    </button>
+  </header>
+
+  <div class="card">
+    <div class="top">
+      <span id="pill" class="pill warn">Checking…</span>
+      <div class="buttons">
+        <button id="btn-start" data-action="start">Start</button>
+        <button id="btn-stop" data-action="stop">Stop</button>
+        <button id="btn-restart" data-action="restart">Restart</button>
+      </div>
+    </div>
+    <div id="msg" class="msg"></div>
+    <dl id="details"></dl>
+  </div>
+
+  <div class="card">
+    <h2>Test</h2>
+    <div class="sub">Run a check now. Test push and Test flight show a message on your LaMetric.</div>
+    <div class="buttons">
+      <button type="button" data-test="push">Test push</button>
+      <button type="button" data-test="flight">Test flight</button>
+      <button type="button" data-test="opensky">Test OpenSky</button>
+    </div>
+    <div id="test-status" class="test-status" aria-live="polite"></div>
+    <pre id="test-output" class="test-output" hidden></pre>
+  </div>
+
+  <div class="card">
+    <h2>Log</h2>
+    <div class="sub" id="logsub"></div>
+    <div id="entries"></div>
+  </div>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  function ago(iso) {
+    if (!iso) return '—';
+    const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+    if (s < 60) return s + 's ago';
+    if (s < 3600) return Math.floor(s / 60) + 'm ago';
+    if (s < 86400) return Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm ago';
+    return Math.floor(s / 86400) + 'd ago';
+  }
+
+  function fmt(iso) {
+    return iso ? new Date(iso).toLocaleString() : '—';
+  }
+
+  function row(dl, label, value) {
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    dd.textContent = value;
+    dl.append(dt, dd);
+  }
+
+  function render(state) {
+    const pill = $('pill');
+    const s = state.status;
+    pill.className = 'pill ' + (state.running ? 'ok' : 'bad');
+    pill.textContent = state.running ? 'Running' : 'Not running';
+
+    $('btn-start').disabled = state.running;
+    $('btn-stop').disabled = !state.running;
+    $('btn-restart').disabled = false;
+
+    const dl = $('details');
+    dl.replaceChildren();
+    if (s) {
+      if (state.running) {
+        row(dl, 'Started', fmt(s.startedAt) + ' (' + ago(s.startedAt) + ')');
+        row(dl, 'Last heartbeat', ago(s.heartbeat));
+      } else {
+        row(dl, 'Last seen', s.heartbeat ? fmt(s.heartbeat) + ' (' + ago(s.heartbeat) + ')' : '—');
+      }
+      row(dl, 'Last poll', s.lastPollAt ? ago(s.lastPollAt) + ' — ' + (s.lastPollSummary || '') : '—');
+      row(dl, 'Settings', (s.radiusMiles ?? '?') + ' mile radius, every ' + (s.pollIntervalSeconds ?? '?') + 's');
+      row(dl, 'Notifications sent', String(s.notificationsSent || 0) + ' since start');
+      if (s.lastNotification) {
+        const n = s.lastNotification;
+        row(dl, 'Last notification',
+          n.callsign + (n.altitudeFt ? ', ' + n.altitudeFt.toLocaleString() + ' ft' : '') +
+          (typeof n.distanceMiles === 'number' ? ', ' + n.distanceMiles.toFixed(1) + ' mi' : '') +
+          ' (' + ago(n.at) + ')');
+      }
+    } else {
+      row(dl, 'Status', 'No status file yet — the tracker has not run since logging was added.');
+    }
+
+    $('logsub').textContent = 'Last ' + state.maxEntries + ' entries, newest first';
+    const box = $('entries');
+    box.replaceChildren();
+    const entries = (state.entries || []).slice().reverse();
+    if (entries.length === 0) {
+      const p = document.createElement('div');
+      p.className = 'sub';
+      p.textContent = 'No log entries yet.';
+      box.append(p);
+    }
+    for (const e of entries) {
+      const key = e.time + '|' + e.label;
+      const det = document.createElement('details');
+      det.className = 'entry';
+      det.dataset.key = key;
+      if (openKeys.has(key)) det.open = true;
+      det.addEventListener('toggle', () => {
+        if (det.open) openKeys.add(key); else openKeys.delete(key);
+      });
+
+      const sum = document.createElement('summary');
+      const state = entryState(e);
+      const icon = document.createElement('span');
+      icon.className = 'icon ' + state;
+      // 'yes' = plane icon, 'no' = blank space (keeps the columns aligned), 'none' = cog
+      const label = state === 'yes' ? 'Plane found' : state === 'no' ? 'No plane found' : e.label;
+      icon.setAttribute('role', 'img');
+      icon.setAttribute('aria-label', label);
+      icon.title = label;
+      if (state === 'yes') icon.innerHTML = PLANE_SVG;
+      else if (state === 'none') icon.innerHTML = COG_SVG;
+      const t = document.createElement('span');
+      t.className = 'time';
+      t.textContent = fmt(e.time);
+      sum.append(icon, t);
+
+      const pre = document.createElement('pre');
+      pre.textContent = e.lines.join('\n');
+      det.append(sum, pre);
+      box.append(det);
+    }
+  }
+
+  // Static icon markup (no user data goes into these)
+  const PLANE_SVG = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"/></svg>';
+  const COG_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>';
+
+  // Which log entries the user has expanded (kept across the 5s refresh)
+  const openKeys = new Set();
+
+  // 'yes' = aircraft found, 'no' = none found, 'none' = not a poll (e.g. startup)
+  function entryState(e) {
+    if (e.label !== 'Poll') return 'none';
+    if (typeof e.found === 'number') return e.found > 0 ? 'yes' : 'no';
+    // Older entries (before results were stored): infer from the log text
+    return e.lines.some((l) => /aircraft within \d+(\.\d+)? miles:/.test(l)) ? 'yes' : 'no';
+  }
+
+  async function refresh() {
+    try {
+      const res = await fetch('/api/state', { cache: 'no-store' });
+      render(await res.json());
+    } catch (err) {
+      const pill = $('pill');
+      pill.className = 'pill warn';
+      pill.textContent = 'Dashboard offline';
+    }
+  }
+
+  document.querySelectorAll('button[data-action]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/control/' + btn.dataset.action, {
+          method: 'POST',
+          headers: { 'X-Dashboard': '1' },
+        });
+        const data = await res.json();
+        $('msg').textContent = data.message || data.error || '';
+      } catch (err) {
+        $('msg').textContent = 'Request failed: ' + err.message;
+      }
+      setTimeout(refresh, 2500);
+    });
+  });
+
+  // Test buttons: run a test script on the server and show its output
+  const TEST_NAMES = { push: 'Test push', flight: 'Test flight', opensky: 'Test OpenSky' };
+  document.querySelectorAll('button[data-test]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const name = btn.dataset.test;
+      const status = $('test-status');
+      const out = $('test-output');
+      document.querySelectorAll('button[data-test]').forEach((b) => { b.disabled = true; });
+      status.className = 'test-status run';
+      status.textContent = TEST_NAMES[name] + ': running…';
+      out.hidden = true;
+      try {
+        const res = await fetch('/api/test/' + name, { method: 'POST', headers: { 'X-Dashboard': '1' } });
+        const data = await res.json();
+        if (data.error) {
+          status.className = 'test-status bad';
+          status.textContent = TEST_NAMES[name] + ': ' + data.error;
+        } else {
+          status.className = 'test-status ' + (data.ok ? 'ok' : 'bad');
+          status.textContent = TEST_NAMES[name] + ': ' + (data.ok ? 'passed' : 'failed');
+          out.textContent = data.output.trim();
+          out.hidden = false;
+        }
+      } catch (err) {
+        status.className = 'test-status bad';
+        status.textContent = TEST_NAMES[name] + ': request failed (' + err.message + ')';
+      }
+      document.querySelectorAll('button[data-test]').forEach((b) => { b.disabled = false; });
+    });
+  });
+
+  // Theme toggle: slider pill, thumb on the right (moon) = dark, left (sun) = light
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('theme', theme);
+    const btn = $('theme');
+    btn.setAttribute('aria-checked', String(theme === 'dark'));
+    btn.title = 'Dark mode: ' + (theme === 'dark' ? 'on' : 'off');
+    btn.setAttribute('aria-label', 'Dark mode');
+  }
+  $('theme').addEventListener('click', () => {
+    applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  });
+  applyTheme(document.documentElement.dataset.theme);
+
+  refresh();
+  setInterval(refresh, 5000);
+</script>
+</body>
+</html>

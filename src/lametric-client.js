@@ -41,7 +41,7 @@ class LaMetricClient {
     cmd += ` "${url}"`;
 
     try {
-      const result = execSync(cmd, { timeout: 10000, encoding: 'utf8', shell: true });
+      const result = execSync(cmd, { timeout: 10000, encoding: 'utf8', shell: true, windowsHide: true });
       return { success: true, data: result ? JSON.parse(result) : {} };
     } catch (error) {
       console.error('❌ Request failed:', error.message);
@@ -52,7 +52,7 @@ class LaMetricClient {
   /**
    * Push a simple notification
    */
-  pushNotification({ text, icon = '8879', sound = null, priority = 'info' }) {
+  pushNotification({ text, icon = '8879', sound = null, priority = config.lametric.priority }) {
     const payload = {
       priority,
       icon_type: 'none',
@@ -130,7 +130,7 @@ class LaMetricClient {
     const scrollingText = parts.join('  ');
 
     const payload = {
-      priority: 'info',
+      priority: config.lametric.priority,
       icon_type: 'none',
       lifetime: 10000,  // Dismiss after 10 seconds and return to clock
       model: {
@@ -174,6 +174,23 @@ class LaMetricClient {
     }
 
     return result;
+  }
+
+  /**
+   * Describe the screensaver state (used by the test script to explain why a
+   * notification the device accepted may not be visible).
+   */
+  getScreensaverNote() {
+    const result = this.curlRequest('GET', '/device/display');
+    if (!result.success || !result.data || !result.data.screensaver) return null;
+    const s = result.data.screensaver;
+    if (!s.enabled) return null;
+    const modes = [];
+    if (s.modes && s.modes.when_dark && s.modes.when_dark.enabled) modes.push('when dark');
+    if (s.modes && s.modes.time_based && s.modes.time_based.enabled) modes.push('time based');
+    return `Screensaver is ON (${modes.join(', ') || 'enabled'}). ` +
+      `Notifications sent with priority "info" are hidden while it is active; ` +
+      `this app is sending "${config.lametric.priority}".`;
   }
 
   /**

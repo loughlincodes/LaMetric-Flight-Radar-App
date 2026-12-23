@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node src/index.js",
     "server": "node src/server.js",
+    "dashboard": "node src/dashboard.js",
     "auth": "node src/oauth-server.js",
     "test-push": "node src/test-push.js",
     "test-flight": "node src/test-push.js --flight-data",

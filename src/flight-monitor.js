@@ -8,6 +8,7 @@ const config = require('./config');
 const OpenSkyClient = require('./opensky-client');
 const LaMetricClient = require('./lametric-client');
 const { filterByDistance } = require('./distance');
+const logger = require('./logger');
 
 class FlightMonitor {
   constructor() {
@@ -54,12 +55,18 @@ class FlightMonitor {
     const { latitude, longitude } = config.home;
     const radiusMiles = config.tracking.radiusMiles;
 
+    logger.beginEntry('Poll');
+    let summary = 'OK';
+    let sent = 0;
+    let found = 0;
+
     try {
       // Get aircraft in the bounding box
       const aircraft = await this.opensky.getAircraftNear(latitude, longitude, radiusMiles);
 
       if (aircraft.length === 0) {
         console.log('   No aircraft in bounding box');
+        summary = 'No aircraft in bounding box';
         return;
       }
 
@@ -68,8 +75,12 @@ class FlightMonitor {
 
       if (nearby.length === 0) {
         console.log('   No aircraft within radius');
+        summary = 'No aircraft within radius';
         return;
       }
+
+      found = nearby.length;
+      summary = `${nearby.length} aircraft within radius`;
 
       console.log(`✈️  ${nearby.length} aircraft within ${radiusMiles} miles:`);
 
@@ -108,12 +119,22 @@ class FlightMonitor {
         });
 
         this.markNotified(plane.icao24);
+        sent++;
+        logger.setStatus({
+          notificationsSent: (logger.getStatus().notificationsSent || 0) + 1,
+          lastNotification: { callsign, altitudeFt: altitude, distanceMiles: distance, at: new Date().toISOString() },
+        });
 
         // Small delay between notifications to not overwhelm
         await new Promise(resolve => setTimeout(resolve, 500));
       }
     } catch (error) {
       console.error('❌ Poll error:', error.message);
+      summary = `Error: ${error.message}`;
+    } finally {
+      if (sent > 0) summary += `, ${sent} notified`;
+      logger.setEntryResult({ found, notified: sent });
+      logger.setStatus({ lastPollAt: new Date().toISOString(), lastPollSummary: summary });
     }
   }
 

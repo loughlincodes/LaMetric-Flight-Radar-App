@@ -60,6 +60,9 @@ async function testPush() {
     process.exit(1);
   }
 
+  const screensaverNote = client.getScreensaverNote();
+  if (screensaverNote) console.log(`\nℹ️  ${screensaverNote}`);
+
   // Push notification
   console.log('\n📤 Sending notification...');
 

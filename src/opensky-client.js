@@ -62,7 +62,8 @@ class OpenSkyClient {
       const result = execSync(cmd, {
         timeout: 15000,
         encoding: 'utf8',
-        shell: true
+        shell: true,
+        windowsHide: true
       });
 
       const data = JSON.parse(result);
@@ -131,7 +132,8 @@ class OpenSkyClient {
       const result = execSync(cmd, {
         timeout: 15000,
         encoding: 'utf8',
-        shell: true
+        shell: true,
+        windowsHide: true
       });
 
       // Parse response and HTTP status
