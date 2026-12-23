@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flight Tracker</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1b1f24; --muted: #667085; --border: #e3e6eb;
+    --ok: #1a7f37; --okbg: #dcf5e3; --bad: #b42318; --badbg: #fde4e1; --warn: #9a6700; --warnbg: #fff1c2;
+    --mono: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161a; --card: #1d2026; --text: #e8eaed; --muted: #9aa3b2; --border: #2c313a;
+      --ok: #5fd37b; --okbg: #17331f; --bad: #ff8a80; --badbg: #3a1c19; --warn: #f2c55c; --warnbg: #3a3014;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 20px; margin: 0 0 16px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; font-weight: 600; }
+  .pill::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+  .pill.ok { color: var(--ok); background: var(--okbg); }
+  .pill.bad { color: var(--bad); background: var(--badbg); }
+  .pill.warn { color: var(--warn); background: var(--warnbg); }
+  .buttons { display: flex; gap: 8px; }
+  button { font: inherit; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; }
+  button:hover { border-color: var(--muted); }
+  button:disabled { opacity: .45; cursor: default; }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 16px 0 0; }
+  dt { color: var(--muted); }
+  dd { margin: 0; }
+  h2 { font-size: 15px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+  .entry { border-top: 1px solid var(--border); padding: 10px 0; }
+  .entry:first-of-type { border-top: 0; }
+  .entry .time { font-weight: 600; }
+  .entry .label { color: var(--muted); margin-left: 6px; }
+  .entry pre { margin: 6px 0 0; font: 13px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
+  .msg { color: var(--muted); font-size: 13px; min-height: 20px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>✈️ Flight Tracker</h1>
+
+  <div class="card">
+    <div class="top">
+      <span id="pill" class="pill warn">Checking…</span>
+      <div class="buttons">
+        <button id="btn-start" data-action="start">Start</button>
+        <button id="btn-stop" data-action="stop">Stop</button>
+        <button id="btn-restart" data-action="restart">Restart</button>
+      </div>
+    </div>
+    <div id="msg" class="msg"></div>
+    <dl id="details"></dl>
+  </div>
+
+  <div class="card">
+    <h2>Log</h2>
+    <div class="sub" id="logsub"></div>
+    <div id="entries"></div>
+  </div>
+</main>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+
+  function ago(iso) {
+    if (!iso) return '—';
+    const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+    if (s < 60) return s + 's ago';
+    if (s < 3600) return Math.floor(s / 60) + 'm ago';
+    if (s < 86400) return Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm ago';
+    return Math.floor(s / 86400) + 'd ago';
+  }
+
+  function fmt(iso) {
+    return iso ? new Date(iso).toLocaleString() : '—';
+  }
+
+  function row(dl, label, value) {
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    dd.textContent = value;
+    dl.append(dt, dd);
+  }
+
+  function render(state) {
+    const pill = $('pill');
+    const s = state.status;
+    pill.className = 'pill ' + (state.running ? 'ok' : 'bad');
+    pill.textContent = state.running ? 'Running' : 'Not running';
+
+    $('btn-start').disabled = state.running;
+    $('btn-stop').disabled = !state.running;
+    $('btn-restart').disabled = false;
+
+    const dl = $('details');
+    dl.replaceChildren();
+    if (s) {
+      if (state.running) {
+        row(dl, 'Started', fmt(s.startedAt) + ' (' + ago(s.startedAt) + ')');
+        row(dl, 'Last heartbeat', ago(s.heartbeat));
+      } else {
+        row(dl, 'Last seen', s.heartbeat ? fmt(s.heartbeat) + ' (' + ago(s.heartbeat) + ')' : '—');
+      }
+      row(dl, 'Last poll', s.lastPollAt ? ago(s.lastPollAt) + ' — ' + (s.lastPollSummary || '') : '—');
+      row(dl, 'Settings', (s.radiusMiles ?? '?') + ' mile radius, every ' + (s.pollIntervalSeconds ?? '?') + 's');
+      row(dl, 'Notifications sent', String(s.notificationsSent || 0) + ' since start');
+      if (s.lastNotification) {
+        const n = s.lastNotification;
+        row(dl, 'Last notification',
+          n.callsign + (n.altitudeFt ? ', ' + n.altitudeFt.toLocaleString() + ' ft' : '') +
+          (typeof n.distanceMiles === 'number' ? ', ' + n.distanceMiles.toFixed(1) + ' mi' : '') +
+          ' (' + ago(n.at) + ')');
+      }
+    } else {
+      row(dl, 'Status', 'No status file yet — the tracker has not run since logging was added.');
+    }
+
+    $('logsub').textContent = 'Last ' + state.maxEntries + ' entries, newest first';
+    const box = $('entries');
+    box.replaceChildren();
+    const entries = (state.entries || []).slice().reverse();
+    if (entries.length === 0) {
+      const p = document.createElement('div');
+      p.className = 'sub';
+      p.textContent = 'No log entries yet.';
+      box.append(p);
+    }
+    for (const e of entries) {
+      const div = document.createElement('div');
+      div.className = 'entry';
+      const t = document.createElement('span');
+      t.className = 'time';
+      t.textContent = fmt(e.time);
+      const l = document.createElement('span');
+      l.className = 'label';
+      l.textContent = e.label;
+      const pre = document.createElement('pre');
+      pre.textContent = e.lines.join('\n');
+      div.append(t, l, pre);
+      box.append(div);
+    }
+  }
+
+  async function refresh() {
+    try {
+      const res = await fetch('/api/state', { cache: 'no-store' });
+      render(await res.json());
+    } catch (err) {
+      const pill = $('pill');
+      pill.className = 'pill warn';
+      pill.textContent = 'Dashboard offline';
+    }
+  }
+
+  document.querySelectorAll('button[data-action]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/control/' + btn.dataset.action, {
+          method: 'POST',
+          headers: { 'X-Dashboard': '1' },
+        });
+        const data = await res.json();
+        $('msg').textContent = data.message || data.error || '';
+      } catch (err) {
+        $('msg').textContent = 'Request failed: ' + err.message;
+      }
+      setTimeout(refresh, 2500);
+    });
+  });
+
+  refresh();
+  setInterval(refresh, 5000);
+</script>
+</body>
+</html>

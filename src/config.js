@@ -23,6 +23,16 @@ module.exports = {
     fetchMetadata: process.env.FETCH_AIRCRAFT_METADATA === 'true',
   },
 
+  // Rolling log: how many entries (poll cycles) to keep
+  logging: {
+    maxEntries: parseInt(process.env.LOG_MAX_ENTRIES) || 10,
+  },
+
+  // Local status dashboard
+  dashboard: {
+    port: parseInt(process.env.DASHBOARD_PORT) || 3939,
+  },
+
   // OpenSky API Configuration
   opensky: {
     baseUrl: 'https://opensky-network.org/api',
