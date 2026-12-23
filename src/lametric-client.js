@@ -41,7 +41,7 @@ class LaMetricClient {
     cmd += ` "${url}"`;
 
     try {
-      const result = execSync(cmd, { timeout: 10000, encoding: 'utf8', shell: true });
+      const result = execSync(cmd, { timeout: 10000, encoding: 'utf8', shell: true, windowsHide: true });
       return { success: true, data: result ? JSON.parse(result) : {} };
     } catch (error) {
       console.error('❌ Request failed:', error.message);
